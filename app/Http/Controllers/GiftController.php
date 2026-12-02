@@ -31,15 +31,22 @@ class GiftController extends Controller
 
     private function history(Request $request, Builder $query)
     {
-        $direction = $request->validate(['direction' => ['sometimes', 'required', 'in:given,received']])['direction'] ?? null;
+        $filters = $request->validate([
+            'direction' => ['sometimes', 'required', 'in:given,received'],
+            'view' => ['sometimes', 'required', 'in:year'],
+        ]);
+        $direction = $filters['direction'] ?? null;
 
-        // 一覧では写真の有無だけを返す。同日内もID順に並べてページをまたぐ表示を安定させる。
-        return $query
+        // 一覧では写真の有無だけを返し、同じ日付の記録はIDの降順で並べる。
+        $query
             ->when($direction, fn (Builder $query) => $query->where('direction', $direction))
             ->select('id', 'recipient_id', 'name', 'gifted_on', 'reaction', 'event', 'price', 'direction', 'giver')
             ->selectRaw('CASE WHEN photo_path IS NULL THEN 0 ELSE 1 END AS has_photo')
             ->withCasts(['has_photo' => 'boolean'])
-            ->orderByDesc('gifted_on')->orderByDesc('id')->paginate(5);
+            ->orderByDesc('gifted_on')->orderByDesc('id');
+
+        // 年別表示には全件を返す。更新前の画面からのリクエストは引き続きページ単位で扱う。
+        return ($filters['view'] ?? null) === 'year' ? ['data' => $query->get()] : $query->paginate(5);
     }
 
     public function store(Request $request, Recipient $recipient)

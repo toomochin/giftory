@@ -1,6 +1,5 @@
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue'
-import HistoryPagination from './HistoryPagination.vue'
 import { prepareGiftPhoto } from './giftPhoto.js'
 
 const user = ref(null)
@@ -16,7 +15,17 @@ const recipients = ref([])
 const giverNames = computed(() => [...new Set(recipients.value.map(record => record.name))]
   .filter(name => name !== user.value?.name))
 const recipient = ref(null)
-const history = ref(null)
+const history = ref([])
+const historyByYear = computed(() => {
+  const years = new Map()
+  // 日付を時刻に変換せず、APIから受け取った日付の年を使う。APIの新しい順を維持する。
+  for (const record of history.value) {
+    const year = record.gifted_on.slice(0, 4)
+    if (!years.has(year)) years.set(year, [])
+    years.get(year).push(record)
+  }
+  return years
+})
 const historyDirection = ref('')
 const gift = ref(null)
 const draft = ref({})
@@ -110,23 +119,23 @@ function openRecipient(id) {
   return openHistory(id)
 }
 
-// 相手IDの有無で相手別と全件を切り替え、ページと区分は同じ処理で扱う。
-async function openHistory(id = null, page = 1, direction = '') {
+// 全件・相手別ともに、絞り込み後の履歴をまとめて取得する。
+async function openHistory(id = null, direction = '') {
   const path = id === null ? '/gifts' : '/recipients/' + id + '/gifts'
-  const params = new URLSearchParams({ page })
+  const params = new URLSearchParams({ view: 'year' })
   if (direction) params.set('direction', direction)
   const [record, listings] = await Promise.all([
     id === null ? null : api('/recipients/' + id), api(path + '?' + params),
   ])
   recipient.value = record
-  history.value = listings
+  history.value = listings.data
   historyDirection.value = direction
   screen.value = id === null ? 'all-history' : 'recipient'
 }
 
-// 詳細から履歴へ戻るときはページと区分を維持する。絞り込みボタンからは1ページ目を指定する。
-function refreshHistory(page = history.value?.current_page ?? 1, direction = historyDirection.value) {
-  return openHistory(recipient.value?.id ?? null, page, direction)
+// 詳細から履歴へ戻るときは、直前に表示していた相手と区分を維持する。
+function refreshHistory(direction = historyDirection.value) {
+  return openHistory(recipient.value?.id ?? null, direction)
 }
 
 function recipientForm(record = null) {
@@ -384,36 +393,35 @@ onMounted(async () => {
           <h2 v-else>贈り物の履歴</h2>
           <div class="actions" role="group" aria-label="履歴の表示">
             <button type="button" :class="{ primary: !historyDirection }" :aria-pressed="!historyDirection"
-              :disabled="busy" @click="run(() => refreshHistory(1, ''))">すべて</button>
+              :disabled="busy" @click="run(() => refreshHistory(''))">すべて</button>
             <button v-for="(label, value) in directions" :key="value" type="button"
               :class="{ primary: historyDirection === value }" :aria-pressed="historyDirection === value"
-              :disabled="busy" @click="run(() => refreshHistory(1, value))">{{ label }}</button>
+              :disabled="busy" @click="run(() => refreshHistory(value))">{{ label }}</button>
           </div>
-          <HistoryPagination :current="history.current_page" :last="history.last_page" :busy="busy"
-            label="履歴ページの選択（上）" @change="page => run(() => refreshHistory(page))" />
-          <p v-if="!history.data.length">{{ historyDirection ? 'この区分の記録はありません。' : '贈り物はまだ記録されていません。' }}</p>
-          <button v-for="record in history.data" :key="record.id" type="button" class="history-card"
-            :disabled="busy" @click="run(() => openGift(record.id))">
-            <span class="history-card-media">
-              <img v-if="record.has_photo" class="history-card-photo" :src="'/api/gifts/' + record.id + '/photo'"
-                alt="" width="80" height="80" loading="lazy" decoding="async">
-              <span v-if="record.price != null" class="history-card-price">{{ yen.format(record.price) }}</span>
-            </span>
-            <span class="history-card-content">
-              <strong class="history-card-title">{{ record.name }}</strong>
-              <time class="history-card-date" :datetime="record.gifted_on">{{ record.gifted_on }}</time>
-              <span class="history-card-meta">
-                <span class="history-card-direction" :class="{ received: record.direction === 'received' }">{{ directions[record.direction] }}</span>
-                <span v-if="record.event" class="history-card-event">{{ record.event }}</span>
-                <span class="history-card-recipient">
-                  <template v-if="record.direction === 'given'">{{ record.giver }}{{ screen === 'all-history' && record.giver === user.name ? '（自分）' : '' }} → </template>{{ record.recipient?.name ?? recipient?.name }}
-                </span>
+          <p v-if="!history.length">{{ historyDirection ? 'この区分の記録はありません。' : '贈り物はまだ記録されていません。' }}</p>
+          <div v-for="[year, records] in historyByYear" :key="year" class="history-year">
+            <component :is="screen === 'all-history' ? 'h2' : 'h3'" class="history-year-title">{{ year }}年</component>
+            <button v-for="record in records" :key="record.id" type="button" class="history-card"
+              :disabled="busy" @click="run(() => openGift(record.id))">
+              <span class="history-card-media">
+                <img v-if="record.has_photo" class="history-card-photo" :src="'/api/gifts/' + record.id + '/photo'"
+                  alt="" width="80" height="80" loading="lazy" decoding="async">
+                <span v-if="record.price != null" class="history-card-price">{{ yen.format(record.price) }}</span>
               </span>
-              <span class="note history-card-reaction" :class="{ empty: !record.reaction }">{{ record.reaction || 'メモは未記入' }}</span>
-            </span>
-          </button>
-          <HistoryPagination :current="history.current_page" :last="history.last_page" :busy="busy"
-            label="履歴ページの選択（下）" @change="page => run(() => refreshHistory(page))" />
+              <span class="history-card-content">
+                <strong class="history-card-title">{{ record.name }}</strong>
+                <time class="history-card-date" :datetime="record.gifted_on">{{ record.gifted_on }}</time>
+                <span class="history-card-meta">
+                  <span class="history-card-direction" :class="{ received: record.direction === 'received' }">{{ directions[record.direction] }}</span>
+                  <span v-if="record.event" class="history-card-event">{{ record.event }}</span>
+                  <span class="history-card-recipient">
+                    <template v-if="record.direction === 'given'">{{ record.giver }}{{ screen === 'all-history' && record.giver === user.name ? '（自分）' : '' }} → </template>{{ record.recipient?.name ?? recipient?.name }}
+                  </span>
+                </span>
+                <span class="note history-card-reaction" :class="{ empty: !record.reaction }">{{ record.reaction || 'メモは未記入' }}</span>
+              </span>
+            </button>
+          </div>
         </template>
 
         <section v-if="['recipient-new', 'recipient-edit'].includes(screen)">
@@ -452,7 +460,7 @@ onMounted(async () => {
           </div>
           <div v-if="editor" class="actions">
             <button :disabled="busy" @click="run(() => giftForm(gift))">編集</button>
-            <button :disabled="busy" @click="confirmAction('この贈り物の記録を削除しますか？', async () => { await api(giftPath, 'DELETE'); await refreshHistory(1) })">削除</button>
+            <button :disabled="busy" @click="confirmAction('この贈り物の記録を削除しますか？', async () => { await api(giftPath, 'DELETE'); await refreshHistory() })">削除</button>
           </div>
         </section>
 

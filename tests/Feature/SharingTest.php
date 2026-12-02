@@ -65,7 +65,7 @@ class SharingTest extends TestCase
         $this->actingAs($member);
         $this->getJson($path)->assertNotFound();
         $this->getJson($photo)->assertNotFound();
-        $this->getJson('/api/gifts')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/gifts?view=year')->assertOk()->assertJsonCount(0, 'data');
         $this->patchJson($path, $input)->assertNotFound();
 
         $this->actingAs($owner);
@@ -76,7 +76,7 @@ class SharingTest extends TestCase
         $this->patchJson($path, $input + ['reaction' => '喜んでいた', 'direction' => 'received'])->assertOk()
             ->assertJsonPath('direction', 'received');
         $this->getJson($path)->assertOk()->assertJsonPath('direction', 'received');
-        $this->getJson('/api/gifts?direction=received')->assertOk()
+        $this->getJson('/api/gifts?view=year&direction=received')->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.recipient.name', '家族A');
         $this->getJson('/api/gifts?direction=given')->assertOk()->assertJsonCount(0, 'data');

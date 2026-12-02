@@ -93,35 +93,14 @@ time, small { color: #526056; }
 .event-option input:checked + span { background: #315d4c; border-color: #315d4c; color: white; }
 .event-option input:focus-visible + span { outline: 2px solid #315d4c; outline-offset: 2px; }
 
-.history-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .9rem 0; }
-.history-pagination button { min-width: 2.5rem; }
-.pagination-numbers { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; min-width: 0; }
-.history-pagination button[aria-current="page"] { background: #315d4c; color: white; cursor: default; }
-.pagination-gap { padding-inline: .15rem; }
-.pagination-compact { display: none; }
-/* スマートフォンではページ番号だけを横スクロールさせ、前へ・次へを両端に表示する。 */
-@media (max-width: 600px) {
-  .history-pagination {
-    flex-wrap: nowrap;
-    gap: .25rem;
-  }
-  .pagination-desktop { display: none; }
-  .pagination-compact {
-    display: flex;
-    flex-wrap: nowrap;
-    gap: .125rem;
-    overflow-x: auto;
-    padding-block: .2rem;
-  }
-  .history-pagination button {
-    flex: 0 0 auto;
-    min-width: 1.875rem;
-    min-height: 2.75rem;
-    padding: .35rem .45rem;
-    font-size: .95rem;
-    white-space: nowrap;
-  }
-  .pagination-compact button { min-width: 1.875rem; padding-inline: .25rem; }
+.history-year { margin-block-start: 1.4rem; }
+.history-year-title {
+  margin: 0;
+  padding-block-end: .35rem;
+  border-bottom: 1px solid #ccd6ce;
+  color: #263e36;
+  font-size: 1.25rem;
+  line-height: 1.35;
 }
 
 .history-card-direction { padding: .08rem .55rem; border-radius: 1rem; font-weight: 600; }
